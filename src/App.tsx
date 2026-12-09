@@ -7,71 +7,21 @@ import {
   Medal, RefreshCcw, Settings, Sparkles, Star, Trophy, Volume2,
   VolumeX, X, Zap
 } from "lucide-react";
+import { COUNTRIES, CONTINENTS, countriesFor } from "./data/countries";
+import ZoomMap from "./components/ZoomMap";
 
-const COUNTRIES = [
-  { country: "Albania", capital: "Tirana", x: 54, y: 73, region: "Balkans" },
-  { country: "Germany", capital: "Berlin", x: 45, y: 45, region: "Central Europe" },
-  { country: "Andorra", capital: "Andorra la Vella", x: 31, y: 68, region: "Western Europe" },
-  { country: "Armenia", capital: "Yerevan", x: 87, y: 70, region: "Caucasus" },
-  { country: "Austria", capital: "Vienna", x: 52, y: 55, region: "Central Europe" },
-  { country: "Azerbaijan", capital: "Baku", x: 93, y: 67, region: "Caucasus" },
-  { country: "Belgium", capital: "Brussels", x: 37, y: 47, region: "Western Europe" },
-  { country: "Belarus", capital: "Minsk", x: 65, y: 42, region: "Eastern Europe" },
-  { country: "Bosnia and Herzegovina", capital: "Sarajevo", x: 53, y: 65, region: "Balkans" },
-  { country: "Bulgaria", capital: "Sofia", x: 62, y: 69, region: "Balkans" },
-  { country: "Czechia", capital: "Prague", x: 50, y: 49, region: "Central Europe" },
-  { country: "Cyprus", capital: "Nicosia", x: 75, y: 84, region: "Mediterranean" },
-  { country: "Vatican City", capital: "Vatican City", x: 47, y: 72, region: "Southern Europe" },
-  { country: "Croatia", capital: "Zagreb", x: 51, y: 61, region: "Balkans" },
-  { country: "Denmark", capital: "Copenhagen", x: 46, y: 34, region: "Northern Europe" },
-  { country: "Slovakia", capital: "Bratislava", x: 55, y: 53, region: "Central Europe" },
-  { country: "Slovenia", capital: "Ljubljana", x: 49, y: 59, region: "Central Europe" },
-  { country: "Spain", capital: "Madrid", x: 28, y: 71, region: "Southern Europe" },
-  { country: "Estonia", capital: "Tallinn", x: 61, y: 28, region: "Baltic States" },
-  { country: "Finland", capital: "Helsinki", x: 60, y: 22, region: "Northern Europe" },
-  { country: "France", capital: "Paris", x: 35, y: 57, region: "Western Europe" },
-  { country: "Georgia", capital: "Tbilisi", x: 84, y: 65, region: "Caucasus" },
-  { country: "Greece", capital: "Athens", x: 59, y: 79, region: "Southern Europe" },
-  { country: "Hungary", capital: "Budapest", x: 57, y: 57, region: "Central Europe" },
-  { country: "Ireland", capital: "Dublin", x: 22, y: 43, region: "Western Europe" },
-  { country: "Iceland", capital: "Reykjavik", x: 17, y: 17, region: "Northern Europe" },
-  { country: "Italy", capital: "Rome", x: 46, y: 69, region: "Southern Europe" },
-  { country: "Kosovo", capital: "Pristina", x: 59, y: 69, region: "Balkans" },
-  { country: "Latvia", capital: "Riga", x: 61, y: 33, region: "Baltic States" },
-  { country: "Liechtenstein", capital: "Vaduz", x: 43, y: 57, region: "Central Europe" },
-  { country: "Lithuania", capital: "Vilnius", x: 61, y: 38, region: "Baltic States" },
-  { country: "Luxembourg", capital: "Luxembourg", x: 39, y: 51, region: "Western Europe" },
-  { country: "North Macedonia", capital: "Skopje", x: 59, y: 73, region: "Balkans" },
-  { country: "Malta", capital: "Valletta", x: 47, y: 84, region: "Mediterranean" },
-  { country: "Moldova", capital: "Chisinau", x: 67, y: 57, region: "Eastern Europe" },
-  { country: "Monaco", capital: "Monaco", x: 39, y: 66, region: "Western Europe" },
-  { country: "Montenegro", capital: "Podgorica", x: 56, y: 69, region: "Balkans" },
-  { country: "Norway", capital: "Oslo", x: 45, y: 22, region: "Northern Europe" },
-  { country: "Netherlands", capital: "Amsterdam", x: 39, y: 43, region: "Western Europe" },
-  { country: "Poland", capital: "Warsaw", x: 56, y: 45, region: "Central Europe" },
-  { country: "Portugal", capital: "Lisbon", x: 23, y: 72, region: "Southern Europe" },
-  { country: "United Kingdom", capital: "London", x: 29, y: 44, region: "Western Europe" },
-  { country: "Romania", capital: "Bucharest", x: 64, y: 63, region: "Eastern Europe" },
-  { country: "Russia", capital: "Moscow", x: 75, y: 35, region: "Eastern Europe" },
-  { country: "San Marino", capital: "San Marino", x: 48, y: 67, region: "Southern Europe" },
-  { country: "Serbia", capital: "Belgrade", x: 57, y: 64, region: "Balkans" },
-  { country: "Sweden", capital: "Stockholm", x: 52, y: 24, region: "Northern Europe" },
-  { country: "Switzerland", capital: "Bern", x: 41, y: 58, region: "Central Europe" },
-  { country: "Turkey", capital: "Ankara", x: 72, y: 75, region: "Southeastern Europe" },
-  { country: "Ukraine", capital: "Kyiv", x: 68, y: 49, region: "Eastern Europe" }
-];
 
 const MODES = [
   { id: "country", label: "Country → capital", icon: Globe2, desc: "Choose the correct capital" },
   { id: "capital", label: "Capital → country", icon: Sparkles, desc: "Choose the correct country" },
-  { id: "map", label: "Map challenge", icon: Map, desc: "Tap the right point on the map" },
+  { id: "map", label: "Map challenge", icon: Map, desc: "Find countries on a zoomable map" },
   { id: "mixed", label: "Mixed practice", icon: Zap, desc: "All question types combined" }
 ];
 
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 const shuffle = arr => [...arr].sort(() => Math.random() - 0.5);
 
-function makeQuestion(mode, mastery, previous) {
+function makeQuestion(mode, mastery, previous, pool = COUNTRIES) {
   // Balanced rotation: every country is asked once before any country repeats.
   // The stored number of hits + misses acts as the number of times asked.
   const attempts = item => {
@@ -80,8 +30,8 @@ function makeQuestion(mode, mastery, previous) {
   };
 
 
-  const fewestAttempts = Math.min(...COUNTRIES.map(attempts));
-  let candidates = COUNTRIES.filter(item => attempts(item) === fewestAttempts);
+  const fewestAttempts = Math.min(...pool.map(attempts));
+  let candidates = pool.filter(item => attempts(item) === fewestAttempts);
 
 
   // Avoid an immediate repeat when possible.
@@ -102,7 +52,7 @@ function makeQuestion(mode, mastery, previous) {
   const wantsCapital = actualMode === "country";
   const answer = wantsCapital ? item.capital : item.country;
   const field = wantsCapital ? "capital" : "country";
-  const wrong = shuffle(COUNTRIES.filter(x => x.country !== item.country)).slice(0, 3).map(x => x[field]);
+  const wrong = shuffle(pool.filter(x => x.country !== item.country)).slice(0, 3).map(x => x[field]);
   return {
     item, type: actualMode, answer,
     prompt: wantsCapital ? `What is the capital of ${item.country}?` : `${item.capital} is the capital of…`,
@@ -111,8 +61,8 @@ function makeQuestion(mode, mastery, previous) {
 }
 
 function levelFor(score) {
-  if (score >= 1000) return { name: "Master of Europe", icon: Trophy, next: null, floor: 1000 };
-  if (score >= 500) return { name: "Europe Expert", icon: Medal, next: 1000, floor: 500 };
+  if (score >= 1000) return { name: "Capitals Master", icon: Trophy, next: null, floor: 1000 };
+  if (score >= 500) return { name: "Geography Expert", icon: Medal, next: 1000, floor: 500 };
   if (score >= 200) return { name: "Explorer", icon: Award, next: 500, floor: 200 };
   return { name: "Beginner", icon: Star, next: 200, floor: 0 };
 }
@@ -136,7 +86,11 @@ export default function App() {
   const [sound, setSound] = useState(() => localStorage.getItem("euSound") !== "off");
   const [timed, setTimed] = useState(false);
   const [time, setTime] = useState(60);
-  const [question, setQuestion] = useState(() => makeQuestion("mixed", {}, ""));
+  const [continent, setContinent] = useState(() => localStorage.getItem("euContinent") || "europe");
+  const pool = useMemo(() => countriesFor(continent), [continent]);
+  const continentInfo = CONTINENTS.find(c => c.id === continent) || CONTINENTS[0];
+  const [question, setQuestion] = useState(() => makeQuestion("mixed", {}, "", countriesFor(localStorage.getItem("euContinent") || "europe")));
+  const [mapFull, setMapFull] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const [ended, setEnded] = useState(false);
   const audioCtx = useRef(null);
@@ -151,7 +105,11 @@ export default function App() {
     localStorage.setItem("euFails", fails); localStorage.setItem("euBest", bestStreak);
     localStorage.setItem("euMastery", JSON.stringify(mastery));
     localStorage.setItem("euSound", sound ? "on" : "off");
-  }, [score, hits, fails, bestStreak, mastery, sound]);
+    localStorage.setItem("euContinent", continent);
+  }, [score, hits, fails, bestStreak, mastery, sound, continent]);
+
+  // Leave full-screen map when not on a map question any more
+  useEffect(() => { if (screen !== "quiz" || question.type !== "map" || ended) setMapFull(false); }, [screen, question, ended]);
 
   useEffect(() => {
     if (!timed || screen !== "quiz" || ended || feedback) return;
@@ -176,7 +134,7 @@ export default function App() {
   };
 
   const start = selected => {
-    setMode(selected); setQuestion(makeQuestion(selected, mastery, ""));
+    setMode(selected); setQuestion(makeQuestion(selected, mastery, "", pool));
     setFeedback(null); setEnded(false); setTime(60); setStreak(0); setScreen("quiz");
   };
 
@@ -198,7 +156,7 @@ export default function App() {
   };
 
   const next = () => {
-    setQuestion(makeQuestion(mode, mastery, question.item.country)); setFeedback(null);
+    setQuestion(makeQuestion(mode, mastery, question.item.country, pool)); setFeedback(null);
   };
 
   const reset = () => {
@@ -207,6 +165,12 @@ export default function App() {
     localStorage.removeItem("euBest"); localStorage.removeItem("euMastery");
   };
 
+  const feedbackBox = feedback && <motion.div initial={{opacity:0,y:8}} animate={{opacity:1,y:0}} className={`mt-5 rounded-2xl p-4 shadow-lg ${feedback.correct ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800"}`}>
+              <div className="flex gap-3"><span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-white ${feedback.correct ? "bg-emerald-500" : "bg-rose-500"}`}>{feedback.correct ? <Check/> : <X/>}</span>
+                <div className="flex-1"><b className="text-lg">{feedback.correct ? `Correct! ${feedback.bonus > 10 ? `+${feedback.bonus} streak bonus` : "+10 points"}` : "Not quite. −5 points"}</b><p className="text-sm">{question.item.country} — {question.item.capital} <span className="opacity-60">· {question.item.region}</span></p></div>
+              </div><button onClick={next} className={`mt-4 w-full rounded-xl px-4 py-3 font-black text-white ${feedback.correct ? "bg-emerald-600" : "bg-rose-600"}`}>Next question</button>
+            </motion.div>;
+
   const weakest = useMemo(() => COUNTRIES.map(c => ({...c, ...(mastery[c.country] || {hits:0, misses:0})}))
     .filter(c => c.hits + c.misses > 0).sort((a,b) => b.misses - a.misses || a.hits - b.hits).slice(0,5), [mastery]);
 
@@ -214,8 +178,8 @@ export default function App() {
     <header className="sticky top-0 z-30 border-b border-white/70 bg-white/75 backdrop-blur-xl">
       <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
         <button onClick={() => setScreen("home")} className="flex items-center gap-2 text-left">
-          <span className="grid h-10 w-10 place-items-center rounded-2xl bg-blue-600 text-xl shadow-lg shadow-blue-200">🇪🇺</span>
-          <span><b className="block leading-tight">Europe Quest</b><span className="text-xs text-slate-500">Countries & capitals</span></span>
+          <span className="grid h-10 w-10 place-items-center rounded-2xl bg-blue-600 text-xl shadow-lg shadow-blue-200">{continentInfo.emoji}</span>
+          <span><b className="block leading-tight">Capitals Quest</b><span className="text-xs text-slate-500">{continentInfo.title} · countries & capitals</span></span>
         </button>
         <div className="flex gap-2">
           <button aria-label="Progress" onClick={() => setScreen("progress")} className="rounded-xl p-2.5 hover:bg-slate-100"><BarChart3 size={21}/></button>
@@ -230,7 +194,7 @@ export default function App() {
           <div className="overflow-hidden rounded-3xl bg-gradient-to-r from-blue-700 to-indigo-700 p-6 text-white shadow-xl sm:p-9">
             <div className="grid items-center gap-6 md:grid-cols-[1fr_auto]">
               <div><div className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-sm font-bold"><Sparkles size={15}/> Marcos learns by playing</div>
-                <h1 className="text-3xl font-black tracking-tight sm:text-5xl">Master the capitals of Europe</h1>
+                <h1 className="text-3xl font-black tracking-tight sm:text-5xl">Master the capitals of {continentInfo.title}</h1>
                 <p className="mt-3 max-w-xl text-blue-100">Practise every country, earn points and revisit the places that need more work.</p>
               </div>
               <div className="grid min-w-44 grid-cols-2 gap-2 rounded-3xl bg-white/10 p-4 backdrop-blur">
@@ -239,6 +203,14 @@ export default function App() {
                 <div className="col-span-2 flex items-center gap-2 border-t border-white/20 pt-3"><LevelIcon size={20}/><b>{level.name}</b></div>
               </div>
             </div>
+          </div>
+
+          <h2 className="mb-3 mt-7 text-xl font-black">Choose a continent</h2>
+          <div className="grid grid-cols-3 gap-2 rounded-3xl bg-white p-2 shadow-sm ring-1 ring-slate-200">
+            {CONTINENTS.map(c => <button key={c.id} onClick={() => setContinent(c.id)} className={`rounded-2xl px-2 py-3 text-center font-black transition ${continent === c.id ? "bg-blue-600 text-white shadow-lg shadow-blue-200" : "text-slate-600 hover:bg-slate-50"}`}>
+              <span className="block text-2xl">{c.emoji}</span>{c.label}
+              <span className={`block text-xs font-bold ${continent === c.id ? "text-blue-100" : "text-slate-400"}`}>{countriesFor(c.id).length} countries</span>
+            </button>)}
           </div>
 
           <h2 className="mb-3 mt-7 text-xl font-black">Choose a challenge</h2>
@@ -276,28 +248,18 @@ export default function App() {
           </div> : <div className="mx-auto max-w-3xl rounded-3xl bg-white p-5 shadow-xl sm:p-8">
             <div className="mb-2 flex items-center justify-between"><span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-black uppercase tracking-wider text-indigo-700">{MODES.find(m => m.id === mode)?.label}</span><span className="text-sm text-slate-400">+10 to +20 / −5</span></div>
             <p className="mt-5 text-center text-2xl font-black sm:text-3xl">{question.prompt}</p>
-            {question.type !== "map" ? <div className="mt-7 grid gap-3 sm:grid-cols-2">
+{question.type !== "map" ? <div className="mt-7 grid gap-3 sm:grid-cols-2">
               {question.options.map(option => {
                 const isRight = feedback && option === question.answer;
                 const isWrong = feedback && option === feedback.chosen && !feedback.correct;
                 return <button key={option} disabled={!!feedback} onClick={() => answer(option)} className={`min-h-16 rounded-2xl border-2 p-4 text-left text-lg font-bold transition ${isRight ? "border-emerald-500 bg-emerald-50 text-emerald-800" : isWrong ? "border-rose-500 bg-rose-50 text-rose-800" : "border-slate-200 hover:border-blue-500 hover:bg-blue-50"}`}>{option}{isRight && <Check className="float-right"/>}{isWrong && <X className="float-right"/>}</button>;
               })}
-            </div> : <div className="relative mt-6 aspect-[4/3] w-full overflow-hidden rounded-3xl border border-blue-200 bg-gradient-to-b from-sky-100 to-blue-50 shadow-inner">
-              <div className="absolute inset-0 opacity-40" style={{backgroundImage:"radial-gradient(#60a5fa 1px, transparent 1px)",backgroundSize:"18px 18px"}}/>
-              <div className="absolute left-[12%] top-[8%] h-[76%] w-[82%] rounded-[45%_55%_50%_40%] bg-emerald-100/70 blur-sm"/>
-              {COUNTRIES.map(c => {
-                const right = feedback && c.country === question.item.country;
-                const wrong = feedback && feedback.chosen?.country === c.country && !feedback.correct;
-                return <button key={c.country} aria-label={c.country} disabled={!!feedback} onClick={() => answer(c)} style={{left:`${c.x}%`,top:`${c.y}%`}} className={`absolute z-10 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white transition hover:z-20 hover:scale-150 ${right ? "h-6 w-6 bg-emerald-500" : wrong ? "h-6 w-6 bg-rose-500" : "h-3.5 w-3.5 bg-blue-600"}`} title={feedback ? c.country : "Tap this location"}/>;
-              })}
-              <div className="absolute bottom-3 left-3 rounded-xl bg-white/90 px-3 py-2 text-xs text-slate-500 shadow">Schematic learning map</div>
-            </div>}
+            </div> : <ZoomMap pool={pool} target={question.item} feedback={feedback} onPick={answer}
+              fullscreen={mapFull} onToggleFullscreen={() => setMapFull(f => !f)}
+              overlayTop={<div className="max-w-[calc(100%-4.5rem)] rounded-2xl bg-white/95 px-4 py-2.5 text-center text-lg font-black shadow-lg ring-1 ring-slate-200">{question.prompt}</div>}
+              overlayBottom={feedbackBox}/>}
 
-            <AnimatePresence>{feedback && <motion.div initial={{opacity:0,y:8}} animate={{opacity:1,y:0}} className={`mt-5 rounded-2xl p-4 ${feedback.correct ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800"}`}>
-              <div className="flex gap-3"><span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-white ${feedback.correct ? "bg-emerald-500" : "bg-rose-500"}`}>{feedback.correct ? <Check/> : <X/>}</span>
-                <div className="flex-1"><b className="text-lg">{feedback.correct ? `Correct! ${feedback.bonus > 10 ? `+${feedback.bonus} streak bonus` : "+10 points"}` : "Not quite. −5 points"}</b><p className="text-sm">{question.item.country} — {question.item.capital} <span className="opacity-60">· {question.item.region}</span></p></div>
-              </div><button onClick={next} className={`mt-4 w-full rounded-xl px-4 py-3 font-black text-white ${feedback.correct ? "bg-emerald-600" : "bg-rose-600"}`}>Next question</button>
-            </motion.div>}</AnimatePresence>
+            {!(mapFull && question.type === "map") && <AnimatePresence>{feedbackBox}</AnimatePresence>}
           </div>}
         </motion.section>}
 
