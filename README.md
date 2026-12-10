@@ -1,10 +1,10 @@
 # Capitals Quest 🌍
 
-Aplicación web educativa para practicar **los países y las capitales de Europa y Asia**, creada en **2026** como material de apoyo para alumnado de **ESO (Educación Secundaria Obligatoria) en la Comunidad de Madrid**.
+Aplicación web educativa para practicar **los países y las capitales**, creada en **2026** como material de apoyo para alumnado de **ESO (Educación Secundaria Obligatoria) en la Comunidad de Madrid**.
 
 Nació como un proyecto familiar para que un alumno de secundaria estudiara las capitales de Europa jugando, y se ha ampliado con las capitales de Asia y un mapa real que se puede ampliar en el móvil. La app se ha desarrollado con ayuda de asistentes de IA (GitHub Copilot, ChatGPT y Claude).
 
-▶️ **Jugar:** https://europe-capitals.vercel.app/
+▶️ **Jugar:** https://coutrycapital.vercel.app/
 ✏️ **Editar en StackBlitz:** https://stackblitz.com/~/github.com/mredrejo/Capitals
 
 ## Qué se puede hacer
