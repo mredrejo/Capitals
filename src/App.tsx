@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  Award, BarChart3, Check, Clock3, Flame, Globe2, Home, Map,
+  Award, BarChart3, Check, Clock3, CodeXml, ExternalLink, Flame, Globe2, Home, Map,
   Medal, RefreshCcw, Settings, Sparkles, Star, Trophy, Volume2,
   VolumeX, X, Zap
 } from "lucide-react";
@@ -192,7 +192,7 @@ export default function App() {
         {screen === "home" && <motion.section key="home" initial={{opacity:0,y:10}} animate={{opacity:1,y:0}} exit={{opacity:0}}>
           <div className="overflow-hidden rounded-3xl bg-gradient-to-r from-blue-700 to-indigo-700 p-6 text-white shadow-xl sm:p-9">
             <div className="grid items-center gap-6 md:grid-cols-[1fr_auto]">
-              <div><div className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-sm font-bold"><Sparkles size={15}/> Learn by playing</div>
+              <div><div className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-sm font-bold"><Sparkles size={15}/> Marcos learns by playing</div>
                 <h1 className="text-3xl font-black tracking-tight sm:text-5xl">Master the world&apos;s capitals</h1>
                 <p className="mt-3 max-w-xl text-blue-100">Pick a continent, practise every country, earn points and revisit the places that need more work.</p>
               </div>
@@ -281,7 +281,7 @@ export default function App() {
             <div className="flex items-center justify-between rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-200"><div className="flex items-center gap-3"><Clock3 className="text-indigo-600"/><div><b>60-second challenge</b><p className="text-sm text-slate-500">Add a countdown to every quiz</p></div></div><button onClick={() => setTimed(t=>!t)} className={`h-7 w-12 rounded-full p-1 transition ${timed ? "bg-blue-600" : "bg-slate-300"}`}><span className={`block h-5 w-5 rounded-full bg-white transition ${timed ? "translate-x-5" : ""}`}/></button></div>
             <button onClick={reset} className="flex w-full items-center gap-3 rounded-3xl bg-white p-5 text-left text-rose-600 shadow-sm ring-1 ring-rose-200"><RefreshCcw/><span><b>Reset all progress</b><span className="block text-sm text-rose-400">Delete points, results and learning history</span></span></button>
           </div>
-          
+
           <h2 className="mb-3 mt-8 text-xl font-black">About</h2>
           <a href="https://github.com/mredrejo/Capitals" target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-200 transition hover:-translate-y-0.5 hover:shadow-md">
             <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-slate-900 text-white"><CodeXml size={22}/></span>
