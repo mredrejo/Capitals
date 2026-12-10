@@ -88,7 +88,6 @@ export default function App() {
   const [time, setTime] = useState(60);
   const [continent, setContinent] = useState(() => localStorage.getItem("euContinent") || "europe");
   const pool = useMemo(() => countriesFor(continent), [continent]);
-  const continentInfo = CONTINENTS.find(c => c.id === continent) || CONTINENTS[0];
   const [question, setQuestion] = useState(() => makeQuestion("mixed", {}, "", countriesFor(localStorage.getItem("euContinent") || "europe")));
   const [mapFull, setMapFull] = useState(false);
   const [feedback, setFeedback] = useState(null);
@@ -178,8 +177,8 @@ export default function App() {
     <header className="sticky top-0 z-30 border-b border-white/70 bg-white/75 backdrop-blur-xl">
       <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
         <button onClick={() => setScreen("home")} className="flex items-center gap-2 text-left">
-          <span className="grid h-10 w-10 place-items-center rounded-2xl bg-blue-600 text-xl shadow-lg shadow-blue-200">{continentInfo.emoji}</span>
-          <span><b className="block leading-tight">Capitals Quest</b><span className="text-xs text-slate-500">{continentInfo.title} · countries & capitals</span></span>
+          <span className="grid h-10 w-10 place-items-center rounded-2xl bg-blue-600 text-xl shadow-lg shadow-blue-200">🌍</span>
+          <span><b className="block leading-tight">Capitals Quest</b><span className="text-xs text-slate-500">Countries & capitals</span></span>
         </button>
         <div className="flex gap-2">
           <button aria-label="Progress" onClick={() => setScreen("progress")} className="rounded-xl p-2.5 hover:bg-slate-100"><BarChart3 size={21}/></button>
@@ -194,8 +193,8 @@ export default function App() {
           <div className="overflow-hidden rounded-3xl bg-gradient-to-r from-blue-700 to-indigo-700 p-6 text-white shadow-xl sm:p-9">
             <div className="grid items-center gap-6 md:grid-cols-[1fr_auto]">
               <div><div className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-sm font-bold"><Sparkles size={15}/> Marcos learns by playing</div>
-                <h1 className="text-3xl font-black tracking-tight sm:text-5xl">Master the capitals of {continentInfo.title}</h1>
-                <p className="mt-3 max-w-xl text-blue-100">Practise every country, earn points and revisit the places that need more work.</p>
+                <h1 className="text-3xl font-black tracking-tight sm:text-5xl">Master the world&apos;s capitals</h1>
+                <p className="mt-3 max-w-xl text-blue-100">Pick a continent, practise every country, earn points and revisit the places that need more work.</p>
               </div>
               <div className="grid min-w-44 grid-cols-2 gap-2 rounded-3xl bg-white/10 p-4 backdrop-blur">
                 <div><div className="text-xs text-blue-200">SCORE</div><div className="text-2xl font-black">{score}</div></div>
