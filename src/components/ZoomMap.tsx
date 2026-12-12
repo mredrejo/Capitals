@@ -1,19 +1,6 @@
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { geoAzimuthalEqualArea, geoPath } from "d3-geo";
-import { feature } from "topojson-client";
 import { Loader2, Maximize2, Minimize2, Minus, Plus, RotateCcw } from "lucide-react";
-import type { Country } from "../data/countries";
-
-// ───────────────────────── map data (loaded only when the map is first shown) ─────────────────────────
-type GeoFeature = { type: "Feature"; properties: { name: string }; geometry: any };
-let worldPromise: Promise<GeoFeature[]> | null = null;
-function loadWorld() {
-  worldPromise ||= import("../data/world.json").then((m: any) => {
-    const topo = m.default;
-    return (feature(topo, topo.objects.countries) as any).features as GeoFeature[];
-  });
-  return worldPromise;
-}
+import type { GeoSource, MapItem } from "./mapSources";
 
 type Transform = { k: number; x: number; y: number };
 const IDENTITY: Transform = { k: 1, x: 0, y: 0 };
@@ -22,11 +9,20 @@ const DOT_R = 5;        // dot radius in screen pixels (stays the same at any zo
 const HIT_R = 16;       // how close (screen pixels) a tap must be to count as tapping a dot
 const TAP_SLOP = 8;     // finger movement (px) allowed before a tap becomes a drag
 
+const FILL = { land: "#e2e8f0", active: "#d1fae5", target: "#34d399", wrong: "#fda4af", highlight: "#fbbf24" };
+
 interface Props {
-  pool: Country[];
-  target: Country;
-  feedback: { correct: boolean; chosen: any } | null;
-  onPick: (c: Country) => void;
+  source: GeoSource;
+  items: MapItem[];
+  targetId: string;
+  feedback: { correct: boolean; chosenId?: string } | null;
+  onPick?: (id: string) => void;
+  /** false = the map only shows things (answers are given with buttons). */
+  interactive?: boolean;
+  showDots?: boolean;
+  /** Shape names painted in amber (e.g. the province the question is about). */
+  highlight?: string[];
+  hint?: string;
   fullscreen: boolean;
   onToggleFullscreen: () => void;
   /** Shown on top of the map in fullscreen (the question). */
@@ -35,17 +31,24 @@ interface Props {
   overlayBottom?: ReactNode;
 }
 
-export default function ZoomMap({ pool, target, feedback, onPick, fullscreen, onToggleFullscreen, overlayTop, overlayBottom }: Props) {
+export default function ZoomMap({
+  source, items, targetId, feedback, onPick, interactive = true, showDots = true, highlight,
+  hint, fullscreen, onToggleFullscreen, overlayTop, overlayBottom,
+}: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const [features, setFeatures] = useState<GeoFeature[] | null>(null);
+  const [data, setData] = useState<{ key: string; value: any } | null>(null);
   const [t, setT] = useState<Transform>(IDENTITY);
   const tRef = useRef(t);
   tRef.current = t;
   const anim = useRef<number | null>(null);
 
-  useEffect(() => { loadWorld().then(setFeatures); }, []);
+  useEffect(() => {
+    let alive = true;
+    source.load().then(value => { if (alive) setData({ key: source.key, value }); });
+    return () => { alive = false; };
+  }, [source]);
 
   // Track the container size so the map always fills it (portrait phone, landscape, fullscreen…)
   useEffect(() => {
@@ -60,39 +63,39 @@ export default function ZoomMap({ pool, target, feedback, onPick, fullscreen, on
   }, []);
   const { w, h } = size;
 
-  // ───────── projection: fitted to the capitals of the selected continent(s) ─────────
-  const poolKey = pool.map(c => c.country).join("|");
-  const projection = useMemo(() => {
-    if (!w || !h) return null;
-    const lons = pool.map(c => c.lon), lats = pool.map(c => c.lat);
-    const [x0, x1, y0, y1] = [Math.min(...lons), Math.max(...lons), Math.min(...lats), Math.max(...lats)];
-    const pad = Math.min(w, h) * 0.04;
-    return geoAzimuthalEqualArea()
-      .rotate([-(x0 + x1) / 2, -(y0 + y1) / 2])
-      .clipAngle(100)
-      .fitExtent([[pad, pad], [w - pad, h - pad]], {
-        type: "MultiPoint",
-        coordinates: [[x0 - 2, y0 - 2], [x1 + 2, y1 + 3], [x0 - 2, y1 + 3], [x1 + 2, y0 - 2], ...pool.map(c => [c.lon, c.lat])],
-      } as any);
+  // ───────── geometry ─────────
+  const itemsKey = source.key + "|" + items.map(i => i.id).join("|");
+  const built = useMemo(() => {
+    if (!w || !h || !data || data.key !== source.key) return null;
+    return source.build(data.value, w, h, items);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [w, h, poolKey]);
+  }, [w, h, data, itemsKey]);
 
-  const poolNames = useMemo(() => new Set(pool.map(c => c.country)), [poolKey]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const shapes = useMemo(() => {
-    if (!projection || !features) return [];
-    const path = geoPath(projection);
-    return features.map(f => ({ name: f.properties.name, d: path(f) || "" })).filter(s => s.d);
-  }, [projection, features]);
+  /** shape name → item id */
+  const shapeOwner = useMemo(() => {
+    const m = new Map<string, string>();
+    items.forEach(i => i.shapes.forEach(s => m.set(s, i.id)));
+    return m;
+  }, [itemsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const dots = useMemo(() => {
-    if (!projection) return [];
-    return pool.map(c => {
-      const p = projection([c.lon, c.lat]) || [0, 0];
-      return { c, x: p[0], y: p[1], dx: c.offset?.[0] ?? 0, dy: c.offset?.[1] ?? 0 };
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projection, poolKey]);
+    if (!built || !showDots) return [];
+    return items.flatMap(i => (i.points || []).map((p, n) => {
+      const [x, y] = built.project(p);
+      return { id: i.id, key: i.id + n, x, y, dx: i.offset?.[0] ?? 0, dy: i.offset?.[1] ?? 0 };
+    }));
+  }, [built, showDots, itemsKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Where an item "is" on screen (its dots, or the middle of its shapes). */
+  const anchors = useCallback((id: string): [number, number][] => {
+    if (!built) return [];
+    const ds = dots.filter(d => d.id === id).map(d => [d.x, d.y] as [number, number]);
+    if (ds.length) return ds;
+    const item = items.find(i => i.id === id);
+    const cs = (item?.shapes || []).map(s => built.centroid(s)).filter(Boolean) as [number, number][];
+    if (!cs.length) return [];
+    return [[cs.reduce((a, c) => a + c[0], 0) / cs.length, cs.reduce((a, c) => a + c[1], 0) / cs.length]];
+  }, [built, dots, items]);
 
   // ───────── transform helpers ─────────
   const clamp = useCallback((n: Transform): Transform => {
@@ -111,8 +114,7 @@ export default function ZoomMap({ pool, target, feedback, onPick, fullscreen, on
     const from = tRef.current, to = clamp(goal), start = performance.now();
     const step = (now: number) => {
       const p = Math.min(1, (now - start) / ms), e = 1 - Math.pow(1 - p, 3);
-      // interpolate zoom geometrically so it feels even
-      const k = from.k * Math.pow(to.k / from.k, e);
+      const k = from.k * Math.pow(to.k / from.k, e); // geometric zoom feels even
       setT({ k, x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e });
       anim.current = p < 1 ? requestAnimationFrame(step) : null;
     };
@@ -123,27 +125,25 @@ export default function ZoomMap({ pool, target, feedback, onPick, fullscreen, on
     const cur = tRef.current;
     const k = Math.min(MAX_ZOOM, Math.max(1, cur.k * factor));
     const next = { k, x: px - ((px - cur.x) / cur.k) * k, y: py - ((py - cur.y) / cur.k) * k };
-    animated ? animateTo(next, 300) : setT(clamp(next));
+    if (animated) animateTo(next, 300); else setT(clamp(next));
   }, [animateTo, clamp]);
 
-  // Re-fit when the container size or continent changes
-  useEffect(() => { stopAnim(); setT(IDENTITY); }, [w, h, poolKey]);
+  // Re-fit when the container size or the set of places changes
+  useEffect(() => { stopAnim(); setT(IDENTITY); }, [w, h, itemsKey]);
 
   // New question → zoom back out to the whole map
-  useEffect(() => { if (tRef.current.k > 1) animateTo(IDENTITY, 450); }, [target.country]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (tRef.current.k > 1) animateTo(IDENTITY, 450); }, [targetId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // After answering → fly to the correct capital (and the wrong pick, if any)
+  // After answering → fly to the right answer (and the wrong pick, if any)
   useEffect(() => {
-    if (!feedback || !projection) return;
-    const pts = [dots.find(d => d.c.country === target.country)];
-    if (!feedback.correct && feedback.chosen) pts.push(dots.find(d => d.c.country === feedback.chosen.country));
-    const ps = pts.filter(Boolean) as typeof dots;
+    if (!feedback || !built) return;
+    const ps = [...anchors(targetId), ...(!feedback.correct && feedback.chosenId ? anchors(feedback.chosenId) : [])];
     if (!ps.length) return;
-    const xs = ps.map(p => p.x), ys = ps.map(p => p.y);
+    const xs = ps.map(p => p[0]), ys = ps.map(p => p[1]);
     const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
     const spanX = Math.max(...xs) - Math.min(...xs), spanY = Math.max(...ys) - Math.min(...ys);
     let k = Math.min(w * 0.55 / (spanX || 1), h * 0.55 / (spanY || 1), 6);
-    if (ps.length === 1) k = Math.max(tRef.current.k, 3);
+    if (spanX < 1 && spanY < 1) k = Math.max(tRef.current.k, 3);
     animateTo({ k, x: w / 2 - cx * k, y: h / 2 - cy * k }, 700);
   }, [feedback]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -157,20 +157,20 @@ export default function ZoomMap({ pool, target, feedback, onPick, fullscreen, on
   };
 
   const handleTap = (e: PointerEvent) => {
-    if (feedback) return;
+    if (feedback || !interactive || !onPick) return;
     const p = local(e), cur = tRef.current;
-    // 1) nearest capital dot within reach
-    let best: (typeof dots)[number] | null = null, bestD = HIT_R;
+    // 1) nearest dot within reach
+    let best: string | null = null, bestD = HIT_R;
     for (const d of dots) {
-      const sx = (d.x * cur.k + cur.x) + d.dx, sy = (d.y * cur.k + cur.y) + d.dy;
+      const sx = d.x * cur.k + cur.x + d.dx, sy = d.y * cur.k + cur.y + d.dy;
       const dist = Math.hypot(sx - p.x, sy - p.y);
-      if (dist < bestD) { bestD = dist; best = d; }
+      if (dist < bestD) { bestD = dist; best = d.id; }
     }
-    if (best) return onPick(best.c);
-    // 2) otherwise, the country shape that was tapped
-    const name = (e.target as Element)?.closest?.("[data-country]")?.getAttribute("data-country");
-    const c = name ? pool.find(x => x.country === name) : null;
-    if (c) onPick(c);
+    if (best) return onPick(best);
+    // 2) otherwise, the shape that was tapped
+    const name = (e.target as Element)?.closest?.("[data-shape]")?.getAttribute("data-shape");
+    const id = name ? shapeOwner.get(name) : undefined;
+    if (id) onPick(id);
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
@@ -245,67 +245,84 @@ export default function ZoomMap({ pool, target, feedback, onPick, fullscreen, on
   }, [fullscreen, onToggleFullscreen]);
 
   // ───────── drawing ─────────
-  const chosenName = feedback?.chosen?.country;
-  const land = useMemo(() => shapes.map(s => {
-    const active = poolNames.has(s.name);
-    let fill = active ? "#d1fae5" : "#e2e8f0";
-    if (feedback && s.name === target.country) fill = "#34d399";
-    else if (feedback && !feedback.correct && s.name === chosenName) fill = "#fda4af";
-    return <path key={s.name} d={s.d} data-country={active ? s.name : undefined} fill={fill}
-      stroke={active ? "#94a3b8" : "#ffffff"} strokeWidth={0.7} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />;
-  }), [shapes, poolNames, feedback, target.country, chosenName]);
+  const chosenId = feedback && !feedback.correct ? feedback.chosenId : undefined;
+  const hl = useMemo(() => new Set(highlight || []), [highlight]);
+  const land = useMemo(() => {
+    if (!built) return null;
+    return built.shapes.map(s => {
+      const owner = shapeOwner.get(s.name);
+      let fill = owner ? FILL.active : FILL.land;
+      if (feedback && owner === targetId) fill = FILL.target;
+      else if (chosenId && owner === chosenId) fill = FILL.wrong;
+      else if (hl.has(s.name)) fill = FILL.highlight;
+      return <path key={s.name} d={s.d} data-shape={owner ? s.name : undefined} fill={fill}
+        stroke={owner ? built.shapeStroke ?? "#94a3b8" : "#ffffff"} strokeWidth={owner ? built.shapeStrokeWidth ?? 0.7 : 0.7}
+        vectorEffect="non-scaling-stroke" strokeLinejoin="round" />;
+    });
+  }, [built, shapeOwner, feedback, targetId, chosenId, hl]);
+
+  const underlays = useMemo(() => built?.underlays?.map((o, i) =>
+    <path key={i} d={o.d} fill={o.fill ?? "none"} stroke={o.stroke} strokeWidth={o.width} strokeDasharray={o.dash}
+      vectorEffect="non-scaling-stroke" style={{ pointerEvents: "none" }} />), [built]);
+
+  const overlays = useMemo(() => built?.overlays?.map((o, i) =>
+    <path key={i} d={o.d} fill="none" stroke={o.stroke} strokeWidth={o.width} strokeDasharray={o.dash}
+      vectorEffect="non-scaling-stroke" strokeLinejoin="round" style={{ pointerEvents: "none" }} />), [built]);
 
   const k = t.k;
-  const label = (d: (typeof dots)[number], color: string) => (
-    <text x={d.x + (d.dx + 10) / k} y={d.y + (d.dy + 4) / k} fontSize={13 / k} fontWeight={800} fill={color}
-      stroke="white" strokeWidth={3 / k} paintOrder="stroke" style={{ pointerEvents: "none" }}>
-      {d.c.country}
-    </text>
-  );
+  const labelFor = (id: string, color: string) => {
+    const a = anchors(id)[0];
+    const item = items.find(i => i.id === id);
+    if (!a || !item) return null;
+    const d = dots.find(x => x.id === id);
+    const ox = d ? d.dx : 0, oy = d ? d.dy : 0;
+    return <text key={id} x={a[0] + (ox + 10) / k} y={a[1] + (oy + 4) / k} fontSize={13 / k} fontWeight={800} fill={color}
+      stroke="white" strokeWidth={3 / k} paintOrder="stroke" style={{ pointerEvents: "none" }}>{item.label}</text>;
+  };
 
   const btn = "grid h-11 w-11 place-items-center rounded-xl bg-white/95 text-slate-700 shadow-md ring-1 ring-slate-200 active:scale-95";
 
   return (
     <div className={fullscreen
       ? "fixed inset-0 z-50 bg-sky-100"
-      : "relative mt-6 -mx-5 h-[62vh] min-h-[320px] overflow-hidden border-y border-blue-200 bg-sky-100 sm:mx-0 sm:h-auto sm:aspect-[4/3] sm:rounded-3xl sm:border"}>
+      : `relative mt-6 -mx-5 overflow-hidden border-y border-blue-200 bg-sky-100 sm:mx-0 sm:rounded-3xl sm:border ${interactive ? "h-[62vh] min-h-[320px] sm:h-auto sm:aspect-[4/3]" : "h-[38vh] min-h-[240px] sm:h-auto sm:aspect-[16/9]"}`}>
       <div ref={wrapRef} className="absolute inset-0">
         <svg ref={svgRef} width={w} height={h} className="block select-none" style={{ touchAction: "none", cursor: "grab" }}
           onPointerDown={onPointerDown} onContextMenu={e => e.preventDefault()}>
           <g transform={`translate(${t.x},${t.y}) scale(${k})`}>
+            {underlays}
             {land}
+            {overlays}
             {dots.map(d => {
-              const isTarget = feedback && d.c.country === target.country;
-              const isWrong = feedback && !feedback.correct && d.c.country === chosenName;
+              const isTarget = feedback && d.id === targetId;
+              const isWrong = chosenId && d.id === chosenId;
               const r = (isTarget || isWrong ? DOT_R * 1.6 : DOT_R) / k;
               const cx = d.x + d.dx / k, cy = d.y + d.dy / k;
-              return <g key={d.c.country} style={{ pointerEvents: "none" }}>
+              return <g key={d.key} style={{ pointerEvents: "none" }}>
                 {(d.dx || d.dy) ? <line x1={d.x} y1={d.y} x2={cx} y2={cy} stroke="#2563eb" strokeWidth={1.2 / k} /> : null}
                 <circle cx={cx} cy={cy} r={r} fill={isTarget ? "#10b981" : isWrong ? "#f43f5e" : "#2563eb"} stroke="white" strokeWidth={1.6 / k} />
               </g>;
             })}
-            {feedback && dots.filter(d => d.c.country === target.country).map(d => <g key="t">{label(d, "#047857")}</g>)}
-            {feedback && !feedback.correct && dots.filter(d => d.c.country === chosenName).map(d => <g key="w">{label(d, "#be123c")}</g>)}
+            {feedback && labelFor(targetId, "#047857")}
+            {chosenId && labelFor(chosenId, "#be123c")}
           </g>
         </svg>
       </div>
 
-      {!features && <div className="absolute inset-0 grid place-items-center text-blue-600"><Loader2 className="animate-spin" size={32} /></div>}
+      {!built && <div className="absolute inset-0 grid place-items-center text-blue-600"><Loader2 className="animate-spin" size={32} /></div>}
 
       {/* zoom controls */}
       <div className={`absolute right-3 flex flex-col gap-2 ${fullscreen ? "top-24" : "top-3"}`}>
         <button aria-label="Zoom in" className={btn} onClick={() => zoomAround(2, w / 2, h / 2, true)}><Plus size={22} /></button>
         <button aria-label="Zoom out" className={btn} onClick={() => zoomAround(0.5, w / 2, h / 2, true)}><Minus size={22} /></button>
         <button aria-label="Reset view" className={btn} onClick={() => animateTo(IDENTITY, 400)}><RotateCcw size={19} /></button>
-        <button aria-label={fullscreen ? "Exit full screen" : "Full screen"} className={btn} onClick={onToggleFullscreen}>
+        {interactive && <button aria-label={fullscreen ? "Exit full screen" : "Full screen"} className={btn} onClick={onToggleFullscreen}>
           {fullscreen ? <Minimize2 size={20} /> : <Maximize2 size={20} />}
-        </button>
+        </button>}
       </div>
 
-      {!feedback && !fullscreen && (
-        <div className="pointer-events-none absolute bottom-3 left-3 rounded-xl bg-white/90 px-3 py-2 text-xs text-slate-500 shadow">
-          Pinch or <b>+</b> to zoom · tap a dot or a country
-        </div>
+      {!feedback && !fullscreen && hint && (
+        <div className="pointer-events-none absolute bottom-3 left-3 max-w-[70%] rounded-xl bg-white/90 px-3 py-2 text-xs text-slate-500 shadow">{hint}</div>
       )}
 
       {fullscreen && overlayTop && <div className="pointer-events-none absolute inset-x-3 top-3 flex justify-center">{overlayTop}</div>}
